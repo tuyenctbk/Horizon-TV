@@ -1,5 +1,11 @@
 package com.example
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import com.example.update.InAppUpdateController
+import com.example.update.InAppUpdateHost
+
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -43,6 +49,14 @@ import com.example.ui.viewmodel.AiMeteorologistViewModel
 import com.example.ui.viewmodel.WeatherViewModel
 
 class MainActivity : ComponentActivity() {
+    private lateinit var inAppUpdateController: InAppUpdateController
+
+    private val inAppUpdateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        inAppUpdateController.handleActivityResult(result.resultCode)
+    }
+
 
     private val viewModel: WeatherViewModel by viewModels()
     private val aiViewModel: AiMeteorologistViewModel by viewModels()
@@ -50,6 +64,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        inAppUpdateController = InAppUpdateController(this).also {
+            it.attach(inAppUpdateLauncher)
+        }
+        inAppUpdateController.checkForUpdates(manual = false, autoLaunchFlow = true)
         // STEP 1: Configure Firebase App Check with launch intent before UI, ViewModels, or Firebase operations
         configureAppCheck(this, intent)
 
@@ -62,6 +80,8 @@ class MainActivity : ComponentActivity() {
         handleSevereAlertNotificationIntent(intent)
 
         setContent {
+            InAppUpdateHost(controller = inAppUpdateController) {
+
             MyApplicationTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 val aiUiState by aiViewModel.uiState.collectAsStateWithLifecycle()
@@ -425,6 +445,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        
+            }
         }
     }
 
@@ -521,5 +543,25 @@ class MainActivity : ComponentActivity() {
             }
             else -> super.onKeyDown(keyCode, event)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.resumeStalledUpdateIfNeeded()
+    }
+
+    override fun onStop() {
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onDestroy()
+        super.onDestroy()
     }
 }
